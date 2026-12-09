@@ -74,6 +74,50 @@ Methods:
 - `sample_qubo(Q, **kwargs) -> dimod.SampleSet`: Solves the given QUBO quadratic model.
 - `solve_with_receipt(h, J, **kwargs) -> (dimod.SampleSet, RunReceipt)`: Returns solutions alongside a verifiable cryptographic run receipt.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    IN["Caller / CLI (cli.main): Ising (h, J) or QUBO (Q)"] --> FACADE["SparseStructureAwareDSB (sample_ising, sample_qubo, solve_with_receipt)"]
+    FACADE --> VAL["_parse_and_validate_ising + _compute_input_sha256"]
+    VAL --> DEG{"N == 1 or nnz == 0?"}
+    DEG -->|"Yes"| TRIV["Closed-form ground state -sign(h)"]
+    DEG -->|"No"| LAYOUT["layout.detect_community_layout (Louvain if N >= community_bypass_n & modularity >= 0.15)"]
+    LAYOUT --> ROUTE{"CompiledKernelDSB.solve (execution_mode: auto / dense / csr / locality_csr)"}
+    ROUTE -->|"dense"| DENSE["dsb_dense_kernel (Numba @njit)"]
+    ROUTE -->|"csr"| CSR["dsb_csr_kernel (CSR SpMV, Numba @njit)"]
+    ROUTE -->|"locality_csr"| LOC["Permuted dsb_csr_kernel + inv_P unpermutation"]
+    TRIV --> OUT["dimod.SampleSet + RunReceipt (input_sha256, spin_sha256, energy)"]
+    DENSE --> OUT
+    CSR --> OUT
+    LOC --> OUT
+```
+
+```mermaid
+sequenceDiagram
+    participant Caller as "CLI / Python Caller"
+    participant Solver as "SparseStructureAwareDSB"
+    participant Layout as "layout.detect_community_layout"
+    participant Engine as "CompiledKernelDSB"
+    participant Kernel as "Numba Kernels (dsb_csr / dsb_dense)"
+
+    Caller->>Solver: solve_with_receipt(h, J, **override_kwargs)
+    Solver->>Solver: _parse_and_validate_ising & _compute_input_sha256
+    opt N >= community_bypass_n
+        Solver->>Layout: check _layout_cache or detect_community_layout(J_conv)
+        Layout-->>Solver: CommunityLayout (permutation, inv_permutation)
+    end
+    Solver->>Engine: solve(J_conv, h_arr, layout)
+    Engine->>Engine: _compute_c0(J_sb) & select execution_mode
+    loop r in range(num_reads)
+        Engine->>Kernel: splitmix64 + _init_state_numba(N, seed_r)
+        Kernel->>Kernel: dsb_csr_kernel or dsb_dense_kernel (N_steps)
+        Kernel-->>Engine: s_k, energy
+    end
+    Engine-->>Solver: DSBResult
+    Solver-->>Caller: dimod.SampleSet, RunReceipt
+```
+
 ## Limitations
 
 - **Heuristic Nature**: Like all bifurcation solvers, dSB is a heuristic approximation algorithm and does not mathematically guarantee the global minimum on NP-hard instances.
