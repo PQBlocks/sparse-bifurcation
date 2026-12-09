@@ -1,5 +1,8 @@
 # PQBlocks Sparse Bifurcation
 
+[![PyPI version](https://img.shields.io/pypi/v/pqblocks-sparse-bifurcation.svg)](https://pypi.org/project/pqblocks-sparse-bifurcation/)
+[![Docs](https://img.shields.io/badge/docs-pqblocks.github.io-059669.svg)](https://pqblocks.github.io/packages/sparse-bifurcation/)
+
 quantum-inspired classical optimization — not cryptography, no security claim
 
 High-performance sparse matrix Discrete Simulated Bifurcation (dSB) heuristic solver for large-scale Quadratic Unconstrained Binary Optimization (QUBO) and Ising problems.
@@ -21,6 +24,8 @@ Install using pip:
 ```bash
 pip install pqblocks-sparse-bifurcation
 ```
+
+Package & documentation: [PyPI (`pqblocks-sparse-bifurcation`)](https://pypi.org/project/pqblocks-sparse-bifurcation/) · [PQBlocks Docs](https://pqblocks.github.io/packages/sparse-bifurcation/)
 
 Requirements: Python 3.11+, NumPy, SciPy, Numba, and Dimod.
 
